@@ -48,16 +48,40 @@ export default async function handler(req: any, res: any) {
     let parsed: any = null;
     let lastError = 'تعذر تحليل الفاتورة حالياً';
 
+    // 1. جلب النماذج المجانية المتاحة فعلياً لقراءة الصور من OpenRouter
     if (openrouterKey) {
-      const freeVisionModels = [
-        'google/gemini-2.0-flash-exp:free',
-        'qwen/qwen2.5-vl-72b-instruct:free',
-        'meta-llama/llama-3.2-11b-vision-instruct:free',
-      ];
+      let visionModels: string[] = [];
+      try {
+        const modelsRes = await fetch('https://openrouter.ai/api/v1/models');
+        if (modelsRes.ok) {
+          const modelsData = await modelsRes.json();
+          visionModels = (modelsData?.data || [])
+            .filter(
+              (m: any) =>
+                typeof m.id === 'string' &&
+                m.id.endsWith(':free') &&
+                Array.isArray(m.architecture?.input_modalities) &&
+                m.architecture.input_modalities.includes('image')
+            )
+            .map((m: any) => m.id)
+            .slice(0, 5);
+        }
+      } catch {
+        // تجاهل والانتقال للقائمة الاحتياطية
+      }
 
-      for (const model of freeVisionModels) {
+      if (visionModels.length === 0) {
+        visionModels = [
+          'openrouter/free',
+          'google/gemma-3-27b-it:free',
+          'mistralai/mistral-small-3.1-24b-instruct:free',
+          'qwen/qwen2.5-vl-32b-instruct:free',
+        ];
+      }
+
+      for (const model of visionModels) {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        const timeoutId = setTimeout(() => controller.abort(), 4500);
 
         try {
           const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -88,7 +112,8 @@ export default async function handler(req: any, res: any) {
           if (orRes.ok) {
             const rawContent = orJson?.choices?.[0]?.message?.content || '{}';
             const cleanJson = rawContent.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
-            parsed = JSON.parse(cleanJson);
+            const jsonMatch = cleanJson.match(/\{[\s\S]*\}/);
+            parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleanJson);
             break;
           } else {
             lastError = orJson?.error?.message || lastError;
@@ -100,9 +125,10 @@ export default async function handler(req: any, res: any) {
       }
     }
 
+    // 2. المحاولة الاحتياطية عبر Gemini المباشر
     if (!parsed && geminiKey) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6000);
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
 
       try {
         const geminiRes = await fetch(
