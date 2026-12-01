@@ -3,27 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>البريد المنظَّم للفواتير</title>
-    <meta
-      name="description"
-      content="بوابة ذكية لتصوير الفواتير وتصنيفها وتحسين جودتها وتحويلها إلى PDF، مع الحسابات الآلية وكشف نقص التسلسل الرقمي وتصدير أرشيف المحاسب وملف Excel بضغطة زر."
-    />
-    <meta property="og:title" content="البريد المنظَّم للفواتير" />
-    <meta
-      property="og:description"
-      content="بوابة ذكية لتصوير الفواتير وتصنيفها وتحسين جودتها وتحويلها إلى PDF، مع الحسابات الآلية وكشف نقص التسلسل الرقمي وتصدير أرشيف المحاسب وملف Excel بضغطة زر."
-    />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <title>البريد المنظم للفواتير</title>
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#0d6e52" />
+    <link rel="icon" type="image/jpeg" href="/images.jpg" />
   </head>
-  <body class="bg-slate-50 text-slate-900 antialiased selection:bg-teal-100 selection:text-teal-900">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+      }
+    </script>
   </body>
 </html>
