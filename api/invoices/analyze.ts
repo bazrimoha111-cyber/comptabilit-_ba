@@ -50,32 +50,49 @@ ${hintInstruction}
   "confidenceNote": "ملاحظة قصيرة بالعربية حول وضوح الأرقام"
 }`;
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { inline_data: { mime_type: safeMimeType, data: cleanedBase64 } },
-                { text: prompt },
-              ],
+    const models = ['gemini-3.8-flash', 'gemini-3.8-flash-lite'];
+    let data: any = null;
+    let lastError = 'خطأ من خادم Gemini';
+
+    for (const model of models) {
+      const geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { inline_data: { mime_type: safeMimeType, data: cleanedBase64 } },
+                  { text: prompt },
+                ],
+              },
+            ],
+            generationConfig: {
+              response_mime_type: 'application/json',
             },
-          ],
-          generationConfig: {
-            response_mime_type: 'application/json',
-          },
-        }),
+          }),
+        }
+      );
+
+      const responseJson = await geminiRes.json();
+
+      if (geminiRes.ok) {
+        data = responseJson;
+        break;
       }
-    );
 
-    const data = await geminiRes.json();
+      lastError = responseJson?.error?.message || lastError;
 
-    if (!geminiRes.ok) {
-      const errMsg = data?.error?.message || 'خطأ من خادم Gemini';
-      return res.status(502).json({ error: `خطأ Gemini: ${errMsg}` });
+      // إذا كان الخطأ بسبب الضغط (503 أو 429) ننتقل للنموذج البديل فوراً
+      if (geminiRes.status !== 503 && geminiRes.status !== 429) {
+        return res.status(502).json({ error: `خطأ Gemini: ${lastError}` });
+      }
+    }
+
+    if (!data) {
+      return res.status(502).json({ error: `خطأ Gemini: ${lastError}` });
     }
 
     const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
