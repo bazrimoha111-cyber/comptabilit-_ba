@@ -1,0 +1,6 @@
+{
+  "name": "البريد المنظَّم للفواتير",
+  "description": "بوابة ذكية لتصوير الفواتير وتصنيفها وتحسين جودتها وتحويلها إلى PDF، مع الحسابات الآلية وكشف نقص التسلسل الرقمي وتصدير أرشيف المحاسب وملف Excel بضغطة زر.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
