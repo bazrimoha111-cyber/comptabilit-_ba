@@ -1,9 +1,1 @@
- public/icon.svg:
-<svg xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)" viewBox="0 0 512 512">
-<rect width="512" height="512" rx="110" fill="#0d6e52"/>
-<rect x="136" y="96" width="240" height="320" rx="24" fill="#ffffff"/>
-<rect x="176" y="152" width="160" height="24" rx="12" fill="#0d6e52"/>
-<rect x="176" y="208" width="120" height="20" rx="10" fill="#94a3b8"/>
-<rect x="176" y="256" width="140" height="20" rx="10" fill="#94a3b8"/>
-<rect x="176" y="320" width="160" height="36" rx="12" fill="#e6f4f0"/>
-</svg>
+<svg xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#0d6e52"/><rect x="136" y="96" width="240" height="320" rx="24" fill="#ffffff"/><rect x="176" y="152" width="160" height="24" rx="12" fill="#0d6e52"/><rect x="176" y="208" width="120" height="20" rx="10" fill="#94a3b8"/><rect x="176" y="256" width="140" height="20" rx="10" fill="#94a3b8"/><rect x="176" y="320" width="160" height="36" rx="12" fill="#e6f4f0"/></svg>
