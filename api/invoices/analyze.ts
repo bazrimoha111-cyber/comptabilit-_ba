@@ -1,9 +1,3 @@
-
-import { GoogleGenAI, Type } from '@google/genai';
-
-const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const ALLOWED_HINTS = new Set(['auto', 'sale', 'purchase']);
-
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -12,116 +6,84 @@ export default async function handler(req: any, res: any) {
   try {
     const { imageBase64, mimeType, hintType } = req.body ?? {};
 
-    if (typeof imageBase64 !== 'string' || imageBase64.length < 100 || imageBase64.length > 15_000_000) {
-      return res.status(400).json({ error: 'بيانات الصورة غير صالحة أو حجمها كبير جداً.' });
+    if (typeof imageBase64 !== 'string' || imageBase64.length < 100) {
+      return res.status(400).json({ error: 'بيانات الصورة غير صالحة.' });
     }
 
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
       return res.status(503).json({
-        error: 'مفتاح Gemini API غير مهيأ. يرجى إضافته في إعدادات Vercel باسم GEMINI_API_KEY.',
+        error: 'مفتاح GEMINI_API_KEY غير مضاف في إعدادات Vercel لهذا المشروع.',
       });
     }
 
-    const safeMimeType = typeof mimeType === 'string' && ALLOWED_MIME_TYPES.has(mimeType)
+    const safeMimeType = ['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)
       ? mimeType
       : 'image/jpeg';
 
-    const safeHint = typeof hintType === 'string' && ALLOWED_HINTS.has(hintType)
-      ? hintType
-      : 'auto';
-
-    const ai = new GoogleGenAI({ apiKey });
     const cleanedBase64 = imageBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
 
     const hintInstruction =
-      safeHint === 'sale'
-        ? 'المستخدم حدد مسبقاً أن هذه الفاتورة هي فاتورة بيع (sale).'
-        : safeHint === 'purchase'
-          ? 'المستخدم حدد مسبقاً أن هذه الفاتورة هي فاتورة شراء/مصروف (purchase).'
-          : 'حدد تلقائياً هل الفاتورة بيع (sale) أم شراء/إيصال مورد (purchase) حسب صيغة المستند.';
+      hintType === 'sale'
+        ? 'هذه الفاتورة هي فاتورة بيع (sale).'
+        : hintType === 'purchase'
+          ? 'هذه الفاتورة هي فاتورة شراء/مصروف (purchase).'
+          : 'حدد تلقائياً هل الفاتورة بيع (sale) أم شراء (purchase).';
 
-    const prompt = `أنت محاسب خبير ومستخرج بيانات فواتير دقيق.
-اقرأ صورة الفاتورة المرفقة واستخرج كافة البيانات المحاسبية بدقة متناهية.
+    const prompt = `أنت محاسب خبير. استخرج بيانات الفاتورة من الصورة بدقة بصيغة JSON فقط بدون أي نص إضافي.
 ${hintInstruction}
-التعليمات:
-1. استخرج رقم الفاتورة كما هو مكتوب (مثل INV-104 أو PUR-208 أو 1025).
-2. استخرج التاريخ بصيغة YYYY-MM-DD (إذا لم يظهر تاريخ واضح استخدم تاريخ اليوم).
-3. استخرج اسم الجهة (العميل في حالة البيع، أو المورد/المتجر في حالة الشراء) والرقم الضريبي (NIF/RC) إن وجد.
-4. استخرج جميع البنود (الوصف، الكمية، سعر الوحدة، الإجمالي). إذا لم تكن هناك بنود مفصلة، أنشئ بنداً واحداً يمثل إجمالي الفاتورة.
-5. استخرج المجموع الفرعي (subtotal) والخصم (discount) ونسبة الضريبة (taxRate كنسبة مئوية مثل 19) ومبلغ الضريبة (taxAmount) والإجمالي النهائي (totalAmount).
-6. صنّف الفاتورة ضمن أحد التصنيفات المحاسبية التالية بالضبط: "مبيعات بضاعة" أو "مبيعات خدمات" أو "مشتريات بضاعة" أو "مستلزمات مكتبية" أو "مصاريف تشغيل ونقل" أو "صيانة ومرافق" أو "أخرى".
-7. إذا كان هناك أي رقم غير واضح أشر إليه بإيجاز في حقل confidenceNote باللغة العربية.`;
+أرجع كائن JSON يحتوي على هذه الحقول بالضبط:
+{
+  "invoiceType": "sale أو purchase",
+  "invoiceNumber": "رقم الفاتورة",
+  "date": "YYYY-MM-DD",
+  "partyName": "اسم المورد أو العميل",
+  "taxNumber": "الرقم الضريبي NIF/RC إن وجد",
+  "currency": "DZD",
+  "category": "مبيعات بضاعة أو مبيعات خدمات أو مشتريات بضاعة أو مستلزمات مكتبية أو مصاريف تشغيل ونقل أو صيانة ومرافق أو أخرى",
+  "lineItems": [{"description": "اسم الصنف", "quantity": 1, "unitPrice": 0, "total": 0}],
+  "subtotal": 0,
+  "discount": 0,
+  "taxRate": 19,
+  "taxAmount": 0,
+  "totalAmount": 0,
+  "confidenceNote": "ملاحظة قصيرة بالعربية حول وضوح الأرقام"
+}`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: {
-        parts: [
-          {
-            inlineData: {
-              mimeType: safeMimeType,
-              data: cleanedBase64,
+    const geminiRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { inline_data: { mime_type: safeMimeType, data: cleanedBase64 } },
+                { text: prompt },
+              ],
             },
-          },
-          { text: prompt },
-        ],
-      },
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            invoiceType: { type: Type.STRING },
-            invoiceNumber: { type: Type.STRING },
-            date: { type: Type.STRING },
-            partyName: { type: Type.STRING },
-            taxNumber: { type: Type.STRING },
-            currency: { type: Type.STRING },
-            category: { type: Type.STRING },
-            lineItems: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  description: { type: Type.STRING },
-                  quantity: { type: Type.NUMBER },
-                  unitPrice: { type: Type.NUMBER },
-                  total: { type: Type.NUMBER },
-                },
-                required: ['description', 'quantity', 'unitPrice', 'total'],
-              },
-            },
-            subtotal: { type: Type.NUMBER },
-            discount: { type: Type.NUMBER },
-            taxRate: { type: Type.NUMBER },
-            taxAmount: { type: Type.NUMBER },
-            totalAmount: { type: Type.NUMBER },
-            confidenceNote: { type: Type.STRING },
-          },
-          required: [
-            'invoiceType',
-            'invoiceNumber',
-            'date',
-            'partyName',
-            'currency',
-            'category',
-            'lineItems',
-            'subtotal',
-            'discount',
-            'taxRate',
-            'taxAmount',
-            'totalAmount',
           ],
-        },
-      },
-    });
+          generationConfig: {
+            response_mime_type: 'application/json',
+          },
+        }),
+      }
+    );
 
-    const rawText = (response.text ?? '{}').trim();
+    const data = await geminiRes.json();
+
+    if (!geminiRes.ok) {
+      const errMsg = data?.error?.message || 'خطأ من خادم Gemini';
+      return res.status(502).json({ error: `خطأ Gemini: ${errMsg}` });
+    }
+
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
     const parsed = JSON.parse(rawText);
 
     const finalType =
-      safeHint === 'sale' || safeHint === 'purchase'
-        ? safeHint
+      hintType === 'sale' || hintType === 'purchase'
+        ? hintType
         : parsed.invoiceType === 'sale'
           ? 'sale'
           : 'purchase';
@@ -142,10 +104,9 @@ ${hintInstruction}
       totalAmount: Number(parsed.totalAmount) || 0,
       confidenceNote: String(parsed.confidenceNote || ''),
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'تعذر تحليل الفاتورة';
-    return res.status(502).json({
-      error: `تعذر قراءة بيانات الفاتورة بالذكاء الاصطناعي: ${message}`,
+  } catch (error: any) {
+    return res.status(500).json({
+      error: `خطأ داخلي: ${error?.message || 'تعذر معالجة الفاتورة'}`,
     });
   }
 }
