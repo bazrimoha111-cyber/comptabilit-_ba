@@ -50,49 +50,63 @@ ${hintInstruction}
   "confidenceNote": "ملاحظة قصيرة بالعربية حول وضوح الأرقام"
 }`;
 
-    const models = ['gemini-3.8-flash', 'gemini-3.8-flash-lite'];
+    // البدء بالنموذج الأسرع أولاً لتجنب انتهاء مهلة Vercel (10 ثوانٍ)
+    const models = ['gemini-3.8-flash-lite', 'gemini-3.8-flash'];
     let data: any = null;
-    let lastError = 'خطأ من خادم Gemini';
+    let lastError = 'انتهت مهلة الاتصال بخادم الذكاء الاصطناعي';
 
     for (const model of models) {
-      const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  { inline_data: { mime_type: safeMimeType, data: cleanedBase64 } },
-                  { text: prompt },
-                ],
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 6500);
+
+      try {
+        const geminiRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    { inline_data: { mime_type: safeMimeType, data: cleanedBase64 } },
+                    { text: prompt },
+                  ],
+                },
+              ],
+              generationConfig: {
+                response_mime_type: 'application/json',
               },
-            ],
-            generationConfig: {
-              response_mime_type: 'application/json',
-            },
-          }),
+            }),
+          }
+        );
+
+        clearTimeout(timeoutId);
+        const responseJson = await geminiRes.json();
+
+        if (geminiRes.ok) {
+          data = responseJson;
+          break;
         }
-      );
 
-      const responseJson = await geminiRes.json();
+        lastError = responseJson?.error?.message || lastError;
 
-      if (geminiRes.ok) {
-        data = responseJson;
-        break;
-      }
-
-      lastError = responseJson?.error?.message || lastError;
-
-      // إذا كان الخطأ بسبب الضغط (503 أو 429) ننتقل للنموذج البديل فوراً
-      if (geminiRes.status !== 503 && geminiRes.status !== 429) {
-        return res.status(502).json({ error: `خطأ Gemini: ${lastError}` });
+        if (geminiRes.status !== 503 && geminiRes.status !== 429) {
+          return res.status(502).json({ error: `خطأ Gemini: ${lastError}` });
+        }
+      } catch (err: any) {
+        clearTimeout(timeoutId);
+        if (err?.name === 'AbortError') {
+          lastError = 'تأخر رد الخادم، جرب صورة أصغر حجماً أو أعد المحاولة';
+        } else {
+          lastError = err?.message || lastError;
+        }
       }
     }
 
     if (!data) {
-      return res.status(502).json({ error: `خطأ Gemini: ${lastError}` });
+      return res.status(504).json({ error: `خطأ: ${lastError}` });
     }
 
     const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
