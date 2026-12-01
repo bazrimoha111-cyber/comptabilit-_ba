@@ -50,18 +50,17 @@ ${hintInstruction}
   "confidenceNote": "ملاحظة قصيرة بالعربية حول وضوح الأرقام"
 }`;
 
-    // البدء بالنموذج الأسرع أولاً لتجنب انتهاء مهلة Vercel (10 ثوانٍ)
-    const models = ['gemini-3.8-flash-lite', 'gemini-3.8-flash'];
     let data: any = null;
-    let lastError = 'انتهت مهلة الاتصال بخادم الذكاء الاصطناعي';
+    let lastError = 'خوادم الذكاء الاصطناعي مشغولة حالياً، أعد المحاولة بعد ثوانٍ';
 
-    for (const model of models) {
+    // محاولتان سريعتان على نموذج gemini-3.8-flash الرسمي
+    for (let attempt = 1; attempt <= 2; attempt++) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6500);
+      const timeoutId = setTimeout(() => controller.abort(), 8500);
 
       try {
         const geminiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -95,18 +94,23 @@ ${hintInstruction}
         if (geminiRes.status !== 503 && geminiRes.status !== 429) {
           return res.status(502).json({ error: `خطأ Gemini: ${lastError}` });
         }
+
+        // انتظار نصف ثانية قبل المحاولة الثانية
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 500));
+        }
       } catch (err: any) {
         clearTimeout(timeoutId);
         if (err?.name === 'AbortError') {
-          lastError = 'تأخر رد الخادم، جرب صورة أصغر حجماً أو أعد المحاولة';
-        } else {
-          lastError = err?.message || lastError;
+          lastError = 'انتهت مهلة الرد، تأكد أن حجم الصورة صغير وأعد المحاولة';
+          break;
         }
+        lastError = err?.message || lastError;
       }
     }
 
     if (!data) {
-      return res.status(504).json({ error: `خطأ: ${lastError}` });
+      return res.status(503).json({ error: `تنبيه: ${lastError}` });
     }
 
     const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
